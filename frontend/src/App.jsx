@@ -1,182 +1,31 @@
-import React, { useState } from 'react';
-import { Settings, CheckCircle, FileText, HelpCircle, Bell, ArrowRight, UserCheck, Search, ShieldAlert, BadgeInfo } from 'lucide-react';
-import Timeline from './components/Timeline';
+import React, { useState, Suspense, lazy } from 'react';
+import { Settings, Search, FileText, HelpCircle, Bell, ArrowRight, UserCheck, ShieldAlert, BadgeInfo, Loader2 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import GeminiAssistant from './components/GeminiAssistant';
 import './index.css';
 
-// --- INTERACTIVE SUB-FLOW COMPONENTS ---
-// 1. REGISTER FLOW
-const RegisterFlow = ({ onHome }) => {
-  const [step, setStep] = useState(0); 
+const Timeline = lazy(() => import('./components/Timeline'));
+const RegisterFlow = lazy(() => import('./flows/RegisterFlow'));
+const StatusCheckFlow = lazy(() => import('./flows/StatusCheckFlow'));
+const DocumentsFlow = lazy(() => import('./flows/DocumentsFlow'));
+const ReminderFlow = lazy(() => import('./flows/ReminderFlow'));
+const AuthFlow = lazy(() => import('./flows/AuthFlow'));
 
-  return (
-    <div className="flow-card">
-      <h3 className="flow-title">Register to Vote</h3>
-      <div className="flow-content">
-        {step === 0 && (
-           <div className="flow-form-group" style={{marginTop: '1rem'}}>
-             <p className="flow-subtitle">Do you already have a Voter ID?</p>
-             <button className="btn btn-primary" onClick={() => setStep(1)}>Yes, I have one</button>
-             <button className="btn btn-outline" onClick={() => setStep(2)}>No, I need to register</button>
-           </div>
-        )}
-        {step === 1 && (
-           <div className="status-box approved slide-in center-text">
-              <CheckCircle size={48} className="block-center mb-4" />
-              <strong>You're all set!</strong>
-              <p style={{marginTop: '.5rem', fontSize: '0.875rem'}}>Ensure your details are up to date. You can check your application status from the dashboard.</p>
-           </div>
-        )}
-        {step === 2 && (
-           <div className="slide-in flow-form-group">
-              <p>You need to submit <strong>Form 6</strong> to the Election Commission.</p>
-              <a href="https://voters.eci.gov.in/" target="_blank" rel="noopener noreferrer" className="btn btn-primary full-width" style={{marginBottom: '0.5rem'}}>
-                Go to NVSP Form 6 Portal <ArrowRight size={16} className="icon-right"/>
-              </a>
-           </div>
-        )}
-      </div>
-      <button className="btn btn-secondary flow-back-btn" onClick={onHome}>Back to Dashboard</button>
-    </div>
-  );
-};
+const SuspenseFallback = () => (
+  <div className="wizard-card center-text" style={{display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '300px'}}>
+    <Loader2 size={48} className="loading-pulse" style={{marginBottom: '1rem'}} />
+    <p>Loading module...</p>
+  </div>
+);
 
-// 2. STATUS CHECK FLOW
-const StatusCheckFlow = ({ onHome }) => {
-  const [status, setStatus] = useState(null);
-  const [loading, setLoading] = useState(false);
-  
-  const handleCheck = (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setStatus(null);
-    setTimeout(() => {
-      const randomStatus = ['Approved', 'Pending', 'Rejected'][Math.floor(Math.random() * 3)];
-      setStatus(randomStatus);
-      setLoading(false);
-    }, 1500); 
-  };
-  
-  return (
-    <div className="flow-card">
-      <h3 className="flow-title">Check Application Status</h3>
-      <div className="flow-content">
-        <form onSubmit={handleCheck} className="flow-form-group">
-          <input type="text" placeholder="Enter Reference ID (e.g. OHA1234567)" className="input-field" required />
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? 'Searching Database...' : 'Fetch Status'}
-          </button>
-        </form>
-        
-        {loading && (
-          <div style={{marginTop: '1.5rem', color: 'var(--text-muted)'}} className="loading-pulse">
-            Querying ECI database...
-          </div>
-        )}
-        
-        {status && !loading && (
-          <div className={`status-box ${status.toLowerCase()} slide-in`} style={{marginTop: '1.5rem'}}>
-            <strong>Status: {status}</strong>
-            {status === 'Rejected' && <p className="status-hint">Steps to fix: Please upload clearer address proof documentation and re-apply.</p>}
-            {status === 'Approved' && <p className="status-hint">Your EPIC number has been generated. You will receive your card via post.</p>}
-            {status === 'Pending' && <p className="status-hint">Your application is under review by the Electoral Registration Officer.</p>}
-          </div>
-        )}
-      </div>
-      <button className="btn btn-secondary flow-back-btn" onClick={onHome}>Back to Dashboard</button>
-    </div>
-  );
-};
-
-// 4. DOCUMENTS FLOW
-const DocumentsFlow = ({ onHome }) => {
-  const [checked, setChecked] = useState([false, false, false]);
-  
-  const toggleCheck = (index) => {
-    const newChecked = [...checked];
-    newChecked[index] = !newChecked[index];
-    setChecked(newChecked);
-  };
-
-  const allChecked = checked.every(Boolean);
-
-  return (
-    <div className="flow-card">
-      <h3 className="flow-title">Documents Prep Checklist</h3>
-      <div className="flow-content text-left-override">
-        <div className="flow-form-group">
-          <label className="checklist-item">
-            <input type="checkbox" checked={checked[0]} onChange={() => toggleCheck(0)} />
-            <span><strong>Age Proof</strong> (e.g., Birth Cert, Class 10 Marks, PAN)</span>
-          </label>
-          <label className="checklist-item">
-            <input type="checkbox" checked={checked[1]} onChange={() => toggleCheck(1)} />
-            <span><strong>Address Proof</strong> (e.g., Aadhaar, Utility Bill)</span>
-          </label>
-          <label className="checklist-item">
-            <input type="checkbox" checked={checked[2]} onChange={() => toggleCheck(2)} />
-            <span><strong>Passport Photo</strong> (Recent, color)</span>
-          </label>
-        </div>
-        
-        {allChecked && (
-           <div className="status-box approved slide-in center-text" style={{marginTop: '1.5rem'}}>
-             <strong>You're fully prepared!</strong>
-             <p className="status-hint">You have all the required documents to register.</p>
-           </div>
-        )}
-      </div>
-      <button className="btn btn-secondary flow-back-btn" onClick={onHome}>Back to Dashboard</button>
-    </div>
-  );
-};
-
-// 6. REMINDER FLOW
-const ReminderFlow = ({ onHome }) => {
-  const [saved, setSaved] = useState(false);
-  
-  const handleSave = (e) => {
-    e.preventDefault();
-    setSaved(true);
-  };
-  
-  return (
-    <div className="flow-card">
-      <h3 className="flow-title">Set a Reminder</h3>
-      <div className="flow-content">
-        {!saved ? (
-          <form onSubmit={handleSave} className="flow-form-group">
-            <select className="input-field" required>
-              <option value="">Select Reminder Type</option>
-              <option value="registration">Registration Deadline</option>
-              <option value="voting">Voting Date</option>
-            </select>
-            <input type="date" className="input-field" required />
-            <input type="email" placeholder="Email for notification" className="input-field" required />
-            <button type="submit" className="btn btn-primary reminder-btn">Save Reminder</button>
-          </form>
-        ) : (
-          <div className="status-box approved slide-in center-text">
-            <Bell size={48} className="block-center mb-4" style={{color: '#16a34a'}} />
-            <strong>Reminder Set!</strong>
-            <p className="status-hint">We'll alert you at your provided email right before the date.</p>
-            <button className="btn btn-outline" style={{marginTop: '1rem'}} onClick={() => setSaved(false)}>Set another</button>
-          </div>
-        )}
-      </div>
-      <button className="btn btn-secondary flow-back-btn" onClick={onHome}>Back to Dashboard</button>
-    </div>
-  );
-};
-
-// --- MAIN APP CONTROLLER ---
 function App() {
-  const [appState, setAppState] = useState('WELCOME'); 
+  // Check local storage for existing session
+  const initialAuthState = localStorage.getItem('isAuthenticated') === 'true' ? 'WELCOME' : 'AUTH';
   
-  // Form State
+  const [appState, setAppState] = useState(initialAuthState); 
   const [formData, setFormData] = useState({ age: '', location: '', citizen: 'no', status: 'unregistered' });
+  const [language, setLanguage] = useState('English');
   
-  // Dashboard UI
   const CARDS = [
     { id: 'FLOW_1', title: 'Register to Vote', icon: <UserCheck size={32} className="card-icon"/> },
     { id: 'FLOW_2', title: 'Check Status', icon: <Search size={32} className="card-icon"/> },
@@ -197,15 +46,35 @@ function App() {
   
   const renderContent = () => {
     switch (appState) {
-      
+      case 'AUTH':
+        return <AuthFlow key="auth" onLogin={() => setAppState('WELCOME')} />;
+        
       case 'WELCOME':
+        const userName = localStorage.getItem('userName') || 'Citizen';
         return (
-          <div className="wizard-card slide-in center-text">
-             <ShieldAlert size={64} className="hero-icon" />
-             <h2 className="wizard-title">India Election Assistant</h2>
+          <motion.div 
+            key="welcome"
+            initial={{ opacity: 0, scale: 0.9 }} 
+            animate={{ opacity: 1, scale: 1 }} 
+            exit={{ opacity: 0, y: -20 }}
+            className="wizard-card center-text"
+          >
+             <ShieldAlert size={64} className="hero-icon" aria-hidden="true" />
+             <h2 className="wizard-title">Welcome, {userName}!</h2>
              <p className="wizard-subtitle">Your personalized guide to registration, voting rules, and timelines.</p>
-             <button className="btn btn-primary block-center" onClick={() => setAppState('FORM')}>Get Started <ArrowRight size={18} className="icon-right" /></button>
-          </div>
+             <div style={{display: 'flex', gap: '1rem', justifyContent: 'center'}}>
+               <button className="btn btn-primary focus-ring" onClick={() => setAppState('FORM')}>
+                 Get Started <ArrowRight size={18} className="icon-right" aria-hidden="true"/>
+               </button>
+               <button className="btn btn-secondary focus-ring" onClick={() => {
+                 localStorage.removeItem('isAuthenticated');
+                 localStorage.removeItem('userName');
+                 setAppState('AUTH');
+               }}>
+                 Log Out
+               </button>
+             </div>
+          </motion.div>
         );
         
       case 'FORM':
@@ -220,89 +89,127 @@ function App() {
         ];
         
         return (
-          <div className="wizard-card slide-in">
+          <motion.div 
+            key="form"
+            initial={{ opacity: 0, x: 50 }} 
+            animate={{ opacity: 1, x: 0 }} 
+            exit={{ opacity: 0, x: -50 }}
+            className="wizard-card"
+          >
              <h2 className="wizard-title center-text">Eligibility Check</h2>
              <form onSubmit={handleFormSubmit} className="flow-form-group">
                <div className="form-group">
-                 <label>Age</label>
-                 <input type="number" required value={formData.age} onChange={e => setFormData({...formData, age: e.target.value})} className="input-field" placeholder="Enter Age" min="1"/>
+                 <label htmlFor="age-input">Age</label>
+                 <input id="age-input" type="number" required value={formData.age} onChange={e => setFormData({...formData, age: e.target.value})} className="input-field focus-ring" placeholder="Enter Age" min="1"/>
                </div>
                <div className="form-group">
-                 <label>Are you an Indian Citizen?</label>
-                 <select value={formData.citizen} onChange={e => setFormData({...formData, citizen: e.target.value})} className="input-field">
+                 <label htmlFor="citizen-input">Are you an Indian Citizen?</label>
+                 <select id="citizen-input" value={formData.citizen} onChange={e => setFormData({...formData, citizen: e.target.value})} className="input-field focus-ring">
                    <option value="yes">Yes</option>
                    <option value="no">No</option>
                  </select>
                </div>
                <div className="form-group">
-                 <label>Location (State/UT)</label>
-                 <select required value={formData.location} onChange={e => setFormData({...formData, location: e.target.value})} className="input-field">
+                 <label htmlFor="location-input">Location (State/UT)</label>
+                 <select id="location-input" required value={formData.location} onChange={e => setFormData({...formData, location: e.target.value})} className="input-field focus-ring">
                    <option value="" disabled>Select your State/UT</option>
                    {indianStates.map(state => (
                      <option key={state} value={state}>{state}</option>
                    ))}
                  </select>
                </div>
-               <button type="submit" className="btn btn-primary full-width" style={{marginTop: '1rem'}}>Check Eligibility</button>
+               <div className="form-group">
+                 <label htmlFor="language-input">Preferred Language for Assistant</label>
+                 <select id="language-input" value={language} onChange={e => setLanguage(e.target.value)} className="input-field focus-ring">
+                   <option value="English">English</option>
+                   <option value="Hindi">Hindi</option>
+                   <option value="Marathi">Marathi</option>
+                   <option value="Tamil">Tamil</option>
+                   <option value="Telugu">Telugu</option>
+                   <option value="Bengali">Bengali</option>
+                 </select>
+               </div>
+               <button type="submit" className="btn btn-primary full-width focus-ring" style={{marginTop: '1rem'}}>Check Eligibility</button>
              </form>
-          </div>
+          </motion.div>
         );
         
       case 'INELIGIBLE':
         return (
-           <div className="wizard-card slide-in center-text error-card">
-             <BadgeInfo size={64} className="error-icon" />
+           <motion.div 
+             key="ineligible"
+             initial={{ opacity: 0, scale: 0.9 }} 
+             animate={{ opacity: 1, scale: 1 }} 
+             className="wizard-card center-text error-card"
+             role="alert"
+           >
+             <BadgeInfo size={64} className="error-icon" aria-hidden="true" />
              <h2 className="error-title">Not Eligible</h2>
              <p className="error-subtitle">You must be at least 18 years of age and an Indian Citizen to register and vote.</p>
              <div className="error-info-box">
                 Next General Elections Date: <strong>May 2029</strong>
              </div>
-             <button className="btn btn-outline full-width" style={{marginTop: '1.5rem'}} onClick={() => setAppState('WELCOME')}>End Session</button>
-           </div>
+             <button className="btn btn-outline full-width focus-ring" style={{marginTop: '1.5rem'}} onClick={() => setAppState('WELCOME')}>End Session</button>
+           </motion.div>
         );
 
       case 'DASHBOARD':
         return (
-          <div className="dashboard-container slide-in">
+          <motion.div 
+            key="dashboard"
+            initial={{ opacity: 0, y: 20 }} 
+            animate={{ opacity: 1, y: 0 }} 
+            className="dashboard-container"
+          >
              <div className="dashboard-header">
                <h2 className="dashboard-title">Personalized Dashboard</h2>
-               <p className="dashboard-subtitle">Based on your location: {formData.location}</p>
+               <p className="dashboard-subtitle">Based on your location: <strong>{formData.location}</strong></p>
              </div>
              <div className="dashboard-grid">
-                {CARDS.map(card => (
-                  <button 
+                {CARDS.map((card, idx) => (
+                  <motion.button 
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.1 }}
                     key={card.id} 
-                    className="dashboard-card"
+                    className="dashboard-card focus-ring"
                     onClick={() => {
                         if (card.id === 'FLOW_FAQ') {
-                           alert('Please use the floating assistant widget in the bottom right corner of the screen!');
+                           // Try to programmatically open the floating assistant
+                           document.getElementById('fab-btn')?.click();
                         } else {
                            setAppState(card.id);
                         }
                     }}
+                    aria-label={`Open ${card.title}`}
                   >
                      {card.icon}
                      <span className="card-text">{card.title}</span>
-                  </button>
+                  </motion.button>
                 ))}
              </div>
-             <button className="btn btn-secondary block-center" style={{marginTop: '3rem'}} onClick={() => setAppState('WELCOME')}>Exit to Start</button>
-          </div>
+             <button className="btn btn-secondary block-center focus-ring" style={{marginTop: '3rem'}} onClick={() => setAppState('WELCOME')}>Exit to Start</button>
+          </motion.div>
         );
 
-      case 'FLOW_1': return <RegisterFlow onHome={() => setAppState('DASHBOARD')} />;
-      case 'FLOW_2': return <StatusCheckFlow onHome={() => setAppState('DASHBOARD')} />;
+      case 'FLOW_1': return <RegisterFlow key="flow1" onHome={() => setAppState('DASHBOARD')} />;
+      case 'FLOW_2': return <StatusCheckFlow key="flow2" onHome={() => setAppState('DASHBOARD')} />;
       case 'FLOW_3': 
         return (
-          <div className="slide-in full-width-layout">
+          <motion.div 
+            key="flow3"
+            initial={{ opacity: 0, y: 30 }} 
+            animate={{ opacity: 1, y: 0 }} 
+            className="full-width-layout"
+          >
             <Timeline />
             <div className="center-text" style={{marginTop: '2rem'}}>
-              <button className="btn btn-secondary" onClick={() => setAppState('DASHBOARD')}>Back to Dashboard</button>
+              <button className="btn btn-secondary focus-ring" onClick={() => setAppState('DASHBOARD')}>Back to Dashboard</button>
             </div>
-          </div>
+          </motion.div>
         );
-      case 'FLOW_4': return <DocumentsFlow onHome={() => setAppState('DASHBOARD')} />;
-      case 'FLOW_6': return <ReminderFlow onHome={() => setAppState('DASHBOARD')} />;
+      case 'FLOW_4': return <DocumentsFlow key="flow4" onHome={() => setAppState('DASHBOARD')} />;
+      case 'FLOW_6': return <ReminderFlow key="flow6" onHome={() => setAppState('DASHBOARD')} />;
         
       default:
         return null;
@@ -311,8 +218,19 @@ function App() {
 
   return (
     <div className="app-container">
-      {renderContent()}
-      <GeminiAssistant />
+      <AnimatePresence mode="wait">
+        <Suspense fallback={<SuspenseFallback />}>
+          {renderContent()}
+        </Suspense>
+      </AnimatePresence>
+      <GeminiAssistant 
+        userContext={formData} 
+        language={language}
+        onNavigate={(targetState) => {
+          // Allow assistant to remotely navigate the app
+          setAppState(targetState);
+        }}
+      />
     </div>
   );
 }
