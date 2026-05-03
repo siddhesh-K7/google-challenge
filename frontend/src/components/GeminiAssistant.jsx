@@ -1,6 +1,40 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
 import { MessageSquare, Send, X, Loader2, Bot, Mic, Volume2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import DOMPurify from 'dompurify';
+import { marked } from 'marked';
+import PropTypes from 'prop-types';
+
+// Memoized Message Component for performance
+const MessageRow = memo(({ msg }) => {
+  const renderContent = () => {
+    if (msg.role === 'assistant') {
+      const rawMarkup = marked.parse(msg.content);
+      return <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(rawMarkup) }} />;
+    }
+    return <div>{msg.content}</div>;
+  };
+
+  return (
+    <motion.div 
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={`msg-row ${msg.role === 'user' ? 'user' : ''}`}
+    >
+      <div className={`msg-bubble ${msg.role}`}>
+        {renderContent()}
+      </div>
+    </motion.div>
+  );
+});
+
+MessageRow.displayName = 'MessageRow';
+MessageRow.propTypes = {
+  msg: PropTypes.shape({
+    role: PropTypes.string.isRequired,
+    content: PropTypes.string.isRequired
+  }).isRequired
+};
 
 export default function GeminiAssistant({ userContext, language, onNavigate }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -13,7 +47,6 @@ export default function GeminiAssistant({ userContext, language, onNavigate }) {
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
   
-  // Set initial welcome message based on language
   useEffect(() => {
     let welcomeText = 'Namaste! I am your Indian Election Assistant. Ask me anything about the election process, voter registration, or polling rules.';
     if (language === 'Hindi') welcomeText = 'नमस्ते! मैं आपका भारतीय चुनाव सहायक हूँ। चुनाव प्रक्रिया या मतदान से जुड़ा कुछ भी पूछें।';
@@ -22,15 +55,14 @@ export default function GeminiAssistant({ userContext, language, onNavigate }) {
     setMessages([{ role: 'assistant', content: welcomeText }]);
   }, [language]);
 
-  const scrollToBottom = () => {
+  const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  }, []);
 
   useEffect(() => {
     if (isOpen) scrollToBottom();
-  }, [messages, isOpen]);
+  }, [messages, isOpen, scrollToBottom]);
 
-  // Voice Recognition Setup
   useEffect(() => {
     if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -38,7 +70,6 @@ export default function GeminiAssistant({ userContext, language, onNavigate }) {
       recognitionRef.current.continuous = false;
       recognitionRef.current.interimResults = false;
       
-      // Set language for recognition
       const langMap = {
         'English': 'en-IN',
         'Hindi': 'hi-IN',
@@ -60,19 +91,29 @@ export default function GeminiAssistant({ userContext, language, onNavigate }) {
     }
   }, [language]);
 
-  const toggleListening = () => {
+  const toggleListening = useCallback(() => {
     if (isListening) {
       recognitionRef.current?.stop();
       setIsListening(false);
     } else {
-      recognitionRef.current?.start();
-      setIsListening(true);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.start();
+          setIsListening(true);
+        } catch (error) {
+          console.error("Microphone start error:", error);
+          alert("Could not start the microphone. Please ensure microphone permissions are granted in your browser settings.");
+          setIsListening(false);
+        }
+      } else {
+        alert("Voice input is not supported in your current browser. Please try Chrome or Edge.");
+      }
     }
-  };
+  }, [isListening]);
 
-  const speakText = (text) => {
+  const speakText = useCallback((text) => {
     if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel(); // Stop any current speech
+      window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       
       const langMap = {
@@ -89,21 +130,21 @@ export default function GeminiAssistant({ userContext, language, onNavigate }) {
       
       window.speechSynthesis.speak(utterance);
     }
-  };
+  }, [language]);
 
-  const toggleChat = () => {
-    setIsOpen(!isOpen);
-    if (isOpen && isSpeaking) {
+  const toggleChat = useCallback(() => {
+    setIsOpen(prev => !prev);
+    if (!isOpen && isSpeaking) {
       window.speechSynthesis?.cancel();
       setIsSpeaking(false);
     }
-  };
+  }, [isOpen, isSpeaking]);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = useCallback(async (e) => {
     e?.preventDefault();
     if (!input.trim() || isLoading) return;
 
-    const userMessageContent = input.trim();
+    const userMessageContent = DOMPurify.sanitize(input.trim()); // Sanitize on submit just in case
     setMessages(prev => [...prev, { role: 'user', content: userMessageContent }]);
     setInput('');
     setIsLoading(true);
@@ -128,25 +169,33 @@ export default function GeminiAssistant({ userContext, language, onNavigate }) {
         }),
       });
 
-      if (!response.ok) throw new Error('Network error');
+      if (!response.ok) {
+        let errMessage = 'Network error: Make sure the backend server is running on port 5000.';
+        try {
+          const errData = await response.json();
+          if (errData.error) errMessage = errData.error;
+        } catch (e) {}
+        throw new Error(errMessage);
+      }
+      
       const data = await response.json();
       
       let replyText = data.result || 'Sorry, I couldn\'t understand that.';
       
-      // Handle navigation action if returned by function calling
       if (data.action && onNavigate) {
          onNavigate(data.action);
       }
 
       setMessages(prev => [...prev, { role: 'assistant', content: replyText }]);
-      speakText(replyText); // Auto-speak response
+      speakText(replyText);
 
     } catch (error) {
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Apologies, I encountered an error. Please try again later.' }]);
+      console.error("Chat error:", error);
+      setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${error.message}` }]);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [input, isLoading, messages, userContext, language, onNavigate, speakText]);
 
   return (
     <>
@@ -190,16 +239,7 @@ export default function GeminiAssistant({ userContext, language, onNavigate }) {
 
             <div className="chat-messages" aria-live="polite">
               {messages.map((msg, idx) => (
-                <motion.div 
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  key={idx} 
-                  className={`msg-row ${msg.role === 'user' ? 'user' : ''}`}
-                >
-                  <div className={`msg-bubble ${msg.role}`}>
-                    {msg.content}
-                  </div>
-                </motion.div>
+                <MessageRow key={idx} msg={msg} />
               ))}
               {isLoading && (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="msg-row">
@@ -252,3 +292,12 @@ export default function GeminiAssistant({ userContext, language, onNavigate }) {
     </>
   );
 }
+
+GeminiAssistant.propTypes = {
+  userContext: PropTypes.shape({
+    location: PropTypes.string,
+    age: PropTypes.oneOfType([PropTypes.string, PropTypes.number])
+  }).isRequired,
+  language: PropTypes.string.isRequired,
+  onNavigate: PropTypes.func.isRequired
+};
